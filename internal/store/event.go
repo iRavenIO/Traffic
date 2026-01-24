@@ -84,5 +84,6 @@ type AggregatedMarker struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 	Ports        []uint16  `json:"ports,omitempty"`
 	AppName      string    `json:"app_name,omitempty"`
+	AppNames     []string  `json:"app_names,omitempty"`
 	Action       string    `json:"action,omitempty"`
 }

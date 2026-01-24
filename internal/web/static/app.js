@@ -129,6 +129,18 @@
         return true;
     }
 
+    function shouldShowMarker(entry) {
+        // Protocol/country/port filters use the last event
+        var event = entry.event;
+        if (event.protocol === 'TCP' && !filterTCP) return false;
+        if (event.protocol === 'UDP' && !filterUDP) return false;
+        if (filterCountry && event.country !== filterCountry) return false;
+        if (filterPort && event.dst_port !== filterPort) return false;
+        // App filter checks the full set of apps at this location
+        if (selectedApp && !entry.appKeys.has(selectedApp)) return false;
+        return true;
+    }
+
     function getMarkerSize(count) {
         if (count <= 1) return 8;
         if (count <= 5) return 12;
@@ -168,17 +180,19 @@
     }
 
     function addOrUpdateMarker(event) {
-        if (!shouldShow(event)) return;
-
-        // Track app
+        // Track app regardless of filter (so apps panel stays populated)
         trackApp(event);
 
         const key = event.lat.toFixed(2) + ',' + event.lon.toFixed(2);
         const existing = markers.get(key);
+        const appKey = event.bundle_id || event.process_name || '';
 
         if (existing) {
             existing.count = (existing.count || 1) + 1;
             existing.event = event;
+            if (appKey && !existing.appKeys.has(appKey)) {
+                existing.appKeys.add(appKey);
+            }
             existing.marker.setIcon(createMarkerIcon(event, existing.count));
 
             const popupContent = buildPopup(event, existing.count, existing.ports);
@@ -192,24 +206,44 @@
             clearTimeout(existing.timeout);
             existing.timeout = setTimeout(function() { removeMarker(key); }, TTL);
             existing.expiresAt = Date.now() + TTL;
+
+            // Update visibility based on current filter
+            const visible = shouldShowMarker(existing);
+            if (visible && !map.hasLayer(existing.marker)) {
+                existing.marker.addTo(map);
+            } else if (!visible && map.hasLayer(existing.marker)) {
+                map.removeLayer(existing.marker);
+            }
         } else {
+            const appKeys = new Set();
+            if (appKey) appKeys.add(appKey);
+
+            const entry = {
+                marker: null,
+                timeout: null,
+                event: event,
+                count: 1,
+                ports: [event.dst_port],
+                expiresAt: Date.now() + TTL,
+                appKeys: appKeys
+            };
+
             const marker = L.marker([event.lat, event.lon], {
                 icon: createMarkerIcon(event, 1)
-            }).addTo(map);
+            });
 
             const popupContent = buildPopup(event, 1, [event.dst_port]);
             marker.bindPopup(popupContent);
 
-            const timeout = setTimeout(function() { removeMarker(key); }, TTL);
+            entry.marker = marker;
+            entry.timeout = setTimeout(function() { removeMarker(key); }, TTL);
 
-            markers.set(key, {
-                marker: marker,
-                timeout: timeout,
-                event: event,
-                count: 1,
-                ports: [event.dst_port],
-                expiresAt: Date.now() + TTL
-            });
+            // Only add to map if it passes the filter
+            if (shouldShowMarker(entry)) {
+                marker.addTo(map);
+            }
+
+            markers.set(key, entry);
         }
     }
 
@@ -247,7 +281,7 @@
 
     function refreshMarkers() {
         markers.forEach(function(entry, key) {
-            const visible = shouldShow(entry.event);
+            const visible = shouldShowMarker(entry);
             if (visible && !map.hasLayer(entry.marker)) {
                 entry.marker.addTo(map);
             } else if (!visible && map.hasLayer(entry.marker)) {
@@ -393,6 +427,14 @@
                 action: m.blocked_count > 0 ? 'DROP' : (m.action || 'ALLOW')
             };
 
+            // Build set of app keys from the server-provided list
+            const appKeys = new Set();
+            if (m.app_names && m.app_names.length > 0) {
+                m.app_names.forEach(function(name) { appKeys.add(name); });
+            } else if (m.app_name) {
+                appKeys.add(m.app_name);
+            }
+
             const key = m.lat.toFixed(2) + ',' + m.lon.toFixed(2);
             const marker = L.marker([m.lat, m.lon], {
                 icon: createMarkerIcon(event, m.count)
@@ -411,7 +453,8 @@
                 event: event,
                 count: m.count,
                 ports: m.ports || [],
-                expiresAt: expiresAt
+                expiresAt: expiresAt,
+                appKeys: appKeys
             });
         });
     }

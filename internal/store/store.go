@@ -306,6 +306,10 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 
 	for _, e := range active {
 		key := locKey{lat: e.Lat, lon: e.Lon}
+		appKey := e.BundleID
+		if appKey == "" {
+			appKey = e.ProcessName
+		}
 		if m, ok := groups[key]; ok {
 			m.Count++
 			if e.Protocol == "TCP" {
@@ -321,6 +325,19 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 				m.ExpiresAt = e.ExpiresAt
 				m.AppName = e.ProcessName
 				m.Action = e.Action
+			}
+			// Track unique app names for this location
+			if appKey != "" {
+				found := false
+				for _, a := range m.AppNames {
+					if a == appKey {
+						found = true
+						break
+					}
+				}
+				if !found {
+					m.AppNames = append(m.AppNames, appKey)
+				}
 			}
 			// Add port if not already present (keep first 10)
 			if len(m.Ports) < 10 {
@@ -346,6 +363,10 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 			if e.Action == "DROP" {
 				blocked = 1
 			}
+			var appNames []string
+			if appKey != "" {
+				appNames = []string{appKey}
+			}
 			groups[key] = &AggregatedMarker{
 				Lat:          e.Lat,
 				Lon:          e.Lon,
@@ -360,6 +381,7 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 				ExpiresAt:    e.ExpiresAt,
 				Ports:        []uint16{e.DstPort},
 				AppName:      e.ProcessName,
+				AppNames:     appNames,
 				Action:       e.Action,
 			}
 		}
