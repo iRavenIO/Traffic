@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetMap - Live Network Traffic Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div id="map"></div>
+
+    <div id="stats-panel">
+        <h2>NetMap</h2>
+        <div class="stat-row">
+            <span class="stat-label">Events (5m)</span>
+            <span class="stat-value" id="total-events">0</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">TCP</span>
+            <span class="stat-value tcp" id="tcp-count">0</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">UDP</span>
+            <span class="stat-value udp" id="udp-count">0</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Events/min</span>
+            <span class="stat-value" id="events-per-min">0</span>
+        </div>
+
+        <h3>Top Countries</h3>
+        <div id="top-countries"></div>
+
+        <h3>Filters</h3>
+        <div class="filter-group">
+            <label><input type="checkbox" id="filter-tcp" checked> TCP</label>
+            <label><input type="checkbox" id="filter-udp" checked> UDP</label>
+        </div>
+        <div class="filter-group">
+            <input type="text" id="filter-country" placeholder="Country code (e.g. US)">
+        </div>
+        <div class="filter-group">
+            <input type="number" id="filter-port" placeholder="Port (e.g. 443)">
+        </div>
+
+        <div id="connection-status" class="connected">Connected</div>
+    </div>
+
+    <div id="event-log">
+        <h3>Recent Events</h3>
+        <div id="log-entries"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
