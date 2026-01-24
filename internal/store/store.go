@@ -20,6 +20,9 @@ type Store struct {
 	subsMu sync.RWMutex
 	subs   []chan *Event
 
+	// Enforcement state
+	enforcementOn bool
+
 	stopCh chan struct{}
 }
 
@@ -121,15 +124,35 @@ func (s *Store) EventsSince(d time.Duration) []*Event {
 	return result
 }
 
+// SetEnforcement sets the enforcement state.
+func (s *Store) SetEnforcement(on bool) {
+	s.mu.Lock()
+	s.enforcementOn = on
+	s.mu.Unlock()
+}
+
+// GetEnforcement returns the enforcement state.
+func (s *Store) GetEnforcement() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.enforcementOn
+}
+
 // Stats computes aggregate statistics for active events.
 func (s *Store) Stats() Stats {
 	active := s.ActiveEvents()
 
+	s.mu.RLock()
+	enfOn := s.enforcementOn
+	s.mu.RUnlock()
+
 	stats := Stats{
-		TotalEvents: len(active),
+		TotalEvents:   len(active),
+		EnforcementOn: enfOn,
 	}
 
 	countryMap := make(map[string]*CountryStat)
+	appMap := make(map[string]*AppStat)
 
 	for _, e := range active {
 		switch e.Protocol {
@@ -139,6 +162,10 @@ func (s *Store) Stats() Stats {
 			stats.UDPCount++
 		}
 
+		if e.Action == "DROP" {
+			stats.BlockedCount++
+		}
+
 		if cs, ok := countryMap[e.Country]; ok {
 			cs.Count++
 		} else {
@@ -146,6 +173,31 @@ func (s *Store) Stats() Stats {
 				Country:     e.Country,
 				CountryName: e.CountryName,
 				Count:       1,
+			}
+		}
+
+		// Track per-app stats
+		appKey := e.BundleID
+		if appKey == "" {
+			appKey = e.ProcessName
+		}
+		if appKey != "" {
+			if as, ok := appMap[appKey]; ok {
+				as.Count++
+				if e.Action == "DROP" {
+					as.Blocked++
+				}
+			} else {
+				blocked := 0
+				if e.Action == "DROP" {
+					blocked = 1
+				}
+				appMap[appKey] = &AppStat{
+					AppName:  e.ProcessName,
+					BundleID: e.BundleID,
+					Count:    1,
+					Blocked:  blocked,
+				}
 			}
 		}
 	}
@@ -163,6 +215,19 @@ func (s *Store) Stats() Stats {
 	}
 	stats.TopCountries = countries
 
+	// Top apps
+	apps := make([]AppStat, 0, len(appMap))
+	for _, as := range appMap {
+		apps = append(apps, *as)
+	}
+	sort.Slice(apps, func(i, j int) bool {
+		return apps[i].Count > apps[j].Count
+	})
+	if len(apps) > 10 {
+		apps = apps[:10]
+	}
+	stats.TopApps = apps
+
 	// Events per minute
 	if len(active) > 0 && s.ttl > 0 {
 		minutes := s.ttl.Minutes()
@@ -172,6 +237,61 @@ func (s *Store) Stats() Stats {
 	}
 
 	return stats
+}
+
+// AppStats returns per-app statistics for all active events.
+func (s *Store) AppStats() []AppStat {
+	active := s.ActiveEvents()
+	appMap := make(map[string]*AppStat)
+
+	for _, e := range active {
+		appKey := e.BundleID
+		if appKey == "" {
+			appKey = e.ProcessName
+		}
+		if appKey == "" {
+			appKey = "unknown"
+		}
+
+		if as, ok := appMap[appKey]; ok {
+			as.Count++
+			if e.Action == "DROP" {
+				as.Blocked++
+			}
+			// Track top countries
+			found := false
+			for _, c := range as.TopCountries {
+				if c == e.Country {
+					found = true
+					break
+				}
+			}
+			if !found && len(as.TopCountries) < 3 {
+				as.TopCountries = append(as.TopCountries, e.Country)
+			}
+		} else {
+			blocked := 0
+			if e.Action == "DROP" {
+				blocked = 1
+			}
+			appMap[appKey] = &AppStat{
+				AppName:      e.ProcessName,
+				BundleID:     e.BundleID,
+				Count:        1,
+				Blocked:      blocked,
+				TopCountries: []string{e.Country},
+			}
+		}
+	}
+
+	result := make([]AppStat, 0, len(appMap))
+	for _, as := range appMap {
+		result = append(result, *as)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].Count > result[j].Count
+	})
+	return result
 }
 
 // AggregatedMarkers returns markers aggregated by location.
@@ -193,9 +313,14 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 			} else {
 				m.UDPCount++
 			}
+			if e.Action == "DROP" {
+				m.BlockedCount++
+			}
 			if e.Timestamp.After(m.LastSeen) {
 				m.LastSeen = e.Timestamp
 				m.ExpiresAt = e.ExpiresAt
+				m.AppName = e.ProcessName
+				m.Action = e.Action
 			}
 			// Add port if not already present (keep first 10)
 			if len(m.Ports) < 10 {
@@ -217,18 +342,25 @@ func (s *Store) AggregatedMarkers() []AggregatedMarker {
 			} else {
 				udp = 1
 			}
+			blocked := 0
+			if e.Action == "DROP" {
+				blocked = 1
+			}
 			groups[key] = &AggregatedMarker{
-				Lat:         e.Lat,
-				Lon:         e.Lon,
-				Country:     e.Country,
-				CountryName: e.CountryName,
-				City:        e.City,
-				Count:       1,
-				TCPCount:    tcp,
-				UDPCount:    udp,
-				LastSeen:    e.Timestamp,
-				ExpiresAt:   e.ExpiresAt,
-				Ports:       []uint16{e.DstPort},
+				Lat:          e.Lat,
+				Lon:          e.Lon,
+				Country:      e.Country,
+				CountryName:  e.CountryName,
+				City:         e.City,
+				Count:        1,
+				TCPCount:     tcp,
+				UDPCount:     udp,
+				BlockedCount: blocked,
+				LastSeen:     e.Timestamp,
+				ExpiresAt:    e.ExpiresAt,
+				Ports:        []uint16{e.DstPort},
+				AppName:      e.ProcessName,
+				Action:       e.Action,
 			}
 		}
 	}

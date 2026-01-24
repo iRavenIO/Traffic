@@ -4,14 +4,17 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/iRavenIO/Traffic/internal/rules"
 	"github.com/iRavenIO/Traffic/internal/store"
 )
 
@@ -20,10 +23,11 @@ var staticFiles embed.FS
 
 // Server is the HTTP + WebSocket server.
 type Server struct {
-	store    *store.Store
-	addr     string
-	logger   *log.Logger
-	upgrader websocket.Upgrader
+	store       *store.Store
+	addr        string
+	logger      *log.Logger
+	rulesEngine *rules.Engine
+	upgrader    websocket.Upgrader
 
 	clientsMu sync.RWMutex
 	clients   map[*wsClient]bool
@@ -43,7 +47,7 @@ type wsMessage struct {
 }
 
 // NewServer creates a new web server.
-func NewServer(s *store.Store, addr string, logger *log.Logger) *Server {
+func NewServer(s *store.Store, addr string, logger *log.Logger, rulesEngine ...*rules.Engine) *Server {
 	srv := &Server{
 		store:  s,
 		addr:   addr,
@@ -56,6 +60,9 @@ func NewServer(s *store.Store, addr string, logger *log.Logger) *Server {
 			WriteBufferSize: 1024,
 		},
 		clients: make(map[*wsClient]bool),
+	}
+	if len(rulesEngine) > 0 && rulesEngine[0] != nil {
+		srv.rulesEngine = rulesEngine[0]
 	}
 	return srv
 }
@@ -75,6 +82,12 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/events", s.handleEvents)
 	mux.HandleFunc("/api/stats", s.handleStats)
 	mux.HandleFunc("/api/markers", s.handleMarkers)
+	mux.HandleFunc("/api/apps", s.handleApps)
+	mux.HandleFunc("/api/rules", s.handleRules)
+	mux.HandleFunc("/api/rules/", s.handleRuleByID)
+	mux.HandleFunc("/api/enforcement", s.handleEnforcement)
+	mux.HandleFunc("/api/enforcement/enable", s.handleEnforcementEnable)
+	mux.HandleFunc("/api/enforcement/disable", s.handleEnforcementDisable)
 	mux.HandleFunc("/ws", s.handleWebSocket)
 
 	s.httpServer = &http.Server{
@@ -122,6 +135,134 @@ func (s *Server) handleMarkers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	markers := s.store.AggregatedMarkers()
 	json.NewEncoder(w).Encode(markers)
+}
+
+func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	apps := s.store.AppStats()
+	json.NewEncoder(w).Encode(apps)
+}
+
+func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
+	if s.rulesEngine == nil {
+		http.Error(w, `{"error":"rules engine not configured"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	switch r.Method {
+	case http.MethodGet:
+		rulesList := s.rulesEngine.Rules()
+		json.NewEncoder(w).Encode(rulesList)
+
+	case http.MethodPost:
+		var rule rules.Rule
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, `{"error":"failed to read body"}`, http.StatusBadRequest)
+			return
+		}
+		if err := json.Unmarshal(body, &rule); err != nil {
+			http.Error(w, `{"error":"invalid JSON"}`, http.StatusBadRequest)
+			return
+		}
+		rule.Enabled = true
+		if err := s.rulesEngine.CreateRule(&rule); err != nil {
+			http.Error(w, `{"error":"failed to create rule"}`, http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(rule)
+
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleRuleByID(w http.ResponseWriter, r *http.Request) {
+	if s.rulesEngine == nil {
+		http.Error(w, `{"error":"rules engine not configured"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	// Extract ID from path: /api/rules/{id}
+	id := strings.TrimPrefix(r.URL.Path, "/api/rules/")
+	if id == "" {
+		http.Error(w, `{"error":"missing rule ID"}`, http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	switch r.Method {
+	case http.MethodPut:
+		var rule rules.Rule
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, `{"error":"failed to read body"}`, http.StatusBadRequest)
+			return
+		}
+		if err := json.Unmarshal(body, &rule); err != nil {
+			http.Error(w, `{"error":"invalid JSON"}`, http.StatusBadRequest)
+			return
+		}
+		rule.ID = id
+		if err := s.rulesEngine.UpdateRule(&rule); err != nil {
+			http.Error(w, `{"error":"failed to update rule"}`, http.StatusInternalServerError)
+			return
+		}
+		json.NewEncoder(w).Encode(rule)
+
+	case http.MethodDelete:
+		if err := s.rulesEngine.DeleteRule(id); err != nil {
+			http.Error(w, `{"error":"failed to delete rule"}`, http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleEnforcement(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	enabled := false
+	if s.rulesEngine != nil {
+		enabled = s.rulesEngine.GetEnforcement()
+	}
+	json.NewEncoder(w).Encode(map[string]bool{"enabled": enabled})
+}
+
+func (s *Server) handleEnforcementEnable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if s.rulesEngine == nil {
+		http.Error(w, `{"error":"rules engine not configured"}`, http.StatusServiceUnavailable)
+		return
+	}
+	s.rulesEngine.SetEnforcement(true)
+	s.store.SetEnforcement(true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"enabled": true})
+}
+
+func (s *Server) handleEnforcementDisable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if s.rulesEngine == nil {
+		http.Error(w, `{"error":"rules engine not configured"}`, http.StatusServiceUnavailable)
+		return
+	}
+	s.rulesEngine.SetEnforcement(false)
+	s.store.SetEnforcement(false)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"enabled": false})
 }
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {

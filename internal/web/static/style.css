@@ -21,6 +21,112 @@ body {
     z-index: 1;
 }
 
+/* Apps Panel (left) */
+#apps-panel {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 1000;
+    background: rgba(10, 10, 10, 0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 16px;
+    width: 200px;
+    max-height: 400px;
+    font-size: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+#apps-panel h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #888;
+    margin-bottom: 8px;
+}
+
+#app-search {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: #fff;
+    font-size: 11px;
+    font-family: inherit;
+    outline: none;
+    margin-bottom: 8px;
+}
+
+#app-search:focus {
+    border-color: rgba(79, 195, 247, 0.5);
+}
+
+#apps-list {
+    overflow-y: auto;
+    max-height: 280px;
+    flex: 1;
+}
+
+.app-item {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    gap: 8px;
+    transition: background 0.15s;
+}
+
+.app-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.app-item.selected {
+    background: rgba(79, 195, 247, 0.15);
+    border: 1px solid rgba(79, 195, 247, 0.3);
+}
+
+.app-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: rgba(79, 195, 247, 0.2);
+    color: #4fc3f7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.app-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #ccc;
+    font-size: 11px;
+}
+
+.app-count {
+    color: #fff;
+    font-weight: 600;
+    font-size: 11px;
+}
+
+.app-blocked {
+    color: #e57373;
+    font-weight: 600;
+    font-size: 10px;
+    margin-left: 4px;
+}
+
+/* Stats Panel (right) */
 #stats-panel {
     position: absolute;
     top: 16px;
@@ -33,6 +139,8 @@ body {
     padding: 20px;
     width: 240px;
     font-size: 13px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
 }
 
 #stats-panel h2 {
@@ -78,6 +186,82 @@ body {
 
 .stat-value.udp {
     color: #81c784;
+}
+
+.stat-value.blocked {
+    color: #e57373;
+}
+
+/* Enforcement section */
+.enforcement-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    margin-bottom: 8px;
+}
+
+/* Toggle switch */
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 36px;
+    height: 20px;
+}
+
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    transition: background 0.2s;
+}
+
+.toggle-slider:before {
+    content: "";
+    position: absolute;
+    height: 16px;
+    width: 16px;
+    left: 2px;
+    bottom: 2px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+    background: #4fc3f7;
+}
+
+.toggle-switch input:checked + .toggle-slider:before {
+    transform: translateX(16px);
+}
+
+.btn-small {
+    width: 100%;
+    padding: 6px 12px;
+    background: rgba(79, 195, 247, 0.15);
+    border: 1px solid rgba(79, 195, 247, 0.3);
+    border-radius: 6px;
+    color: #4fc3f7;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.btn-small:hover {
+    background: rgba(79, 195, 247, 0.25);
 }
 
 #top-countries {
@@ -143,10 +327,11 @@ body {
     background: rgba(229, 115, 115, 0.1);
 }
 
+/* Event Log */
 #event-log {
     position: absolute;
     bottom: 16px;
-    left: 16px;
+    left: 232px;
     right: 280px;
     z-index: 1000;
     background: rgba(10, 10, 10, 0.88);
@@ -181,6 +366,10 @@ body {
     animation: fadeIn 0.3s ease;
 }
 
+.log-entry-blocked {
+    color: #e57373;
+}
+
 .log-entry .proto-tcp {
     color: #4fc3f7;
     font-weight: 600;
@@ -195,15 +384,24 @@ body {
     color: #ffb74d;
 }
 
+.log-blocked {
+    color: #e57373;
+    font-weight: 600;
+}
+
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* Custom Leaflet marker styles */
+/* Marker styles */
 .pulse-marker {
     border-radius: 50%;
     animation: pulse 2s ease-out infinite;
+}
+
+.blocked-marker {
+    animation: pulseBlocked 1.5s ease-out infinite;
 }
 
 @keyframes pulse {
@@ -215,6 +413,18 @@ body {
     }
     100% {
         box-shadow: 0 0 0 0 rgba(79, 195, 247, 0);
+    }
+}
+
+@keyframes pulseBlocked {
+    0% {
+        box-shadow: 0 0 0 0 rgba(229, 115, 115, 0.7);
+    }
+    50% {
+        box-shadow: 0 0 0 16px rgba(229, 115, 115, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(229, 115, 115, 0);
     }
 }
 
@@ -259,4 +469,185 @@ body {
 .leaflet-popup-content {
     font-size: 12px;
     line-height: 1.5;
+}
+
+/* Modal */
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2000;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+}
+
+.modal-content {
+    background: rgba(20, 20, 20, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    width: 500px;
+    max-width: 90vw;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.modal-header h2 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    color: #888;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 4px 8px;
+    line-height: 1;
+}
+
+.modal-close:hover {
+    color: #fff;
+}
+
+.modal-body {
+    padding: 20px 24px;
+}
+
+/* Rules list in modal */
+.rule-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+
+.rule-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.rule-info strong {
+    color: #fff;
+    font-size: 13px;
+}
+
+.rule-mode {
+    color: #4fc3f7;
+    font-size: 11px;
+}
+
+.rule-countries {
+    color: #ffb74d;
+    font-size: 11px;
+}
+
+.rule-priority {
+    color: #888;
+    font-size: 10px;
+}
+
+.rule-delete {
+    background: none;
+    border: none;
+    color: #e57373;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 4px 8px;
+}
+
+.rule-delete:hover {
+    color: #ff5252;
+}
+
+.no-rules {
+    color: #888;
+    font-size: 12px;
+    padding: 12px 0;
+    text-align: center;
+}
+
+/* Rule form */
+.rule-form {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rule-form h3 {
+    font-size: 13px;
+    color: #fff;
+    margin-bottom: 12px;
+}
+
+.form-row {
+    margin-bottom: 12px;
+}
+
+.form-row label {
+    display: block;
+    font-size: 11px;
+    color: #999;
+    margin-bottom: 4px;
+}
+
+.form-row select,
+.form-row input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #fff;
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+}
+
+.form-row select:focus,
+.form-row input:focus {
+    border-color: rgba(79, 195, 247, 0.5);
+}
+
+.form-row select option {
+    background: #1a1a1a;
+    color: #fff;
+}
+
+.btn-primary {
+    width: 100%;
+    padding: 10px 16px;
+    background: #4fc3f7;
+    border: none;
+    border-radius: 8px;
+    color: #000;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s;
+    margin-top: 8px;
+}
+
+.btn-primary:hover {
+    background: #81d4fa;
 }

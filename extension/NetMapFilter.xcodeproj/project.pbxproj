@@ -1,0 +1,422 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000010 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000010 /* AppDelegate.swift */; };
+		A10000000000000000000011 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000011 /* ContentView.swift */; };
+		A10000000000000000000012 /* ExtensionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000012 /* ExtensionManager.swift */; };
+		A10000000000000000000013 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000030 /* Constants.swift */; };
+		A10000000000000000000014 /* EventModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000031 /* EventModel.swift */; };
+		A10000000000000000000015 /* SystemExtensions.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10000000000000000000051 /* SystemExtensions.framework */; };
+		A10000000000000000000016 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10000000000000000000050 /* NetworkExtension.framework */; };
+		A10000000000000000000017 /* NetMapFilterExtension.appex in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = D10000000000000000000041 /* NetMapFilterExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000020 /* FilterDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000020 /* FilterDataProvider.swift */; };
+		A10000000000000000000021 /* RuleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000021 /* RuleManager.swift */; };
+		A10000000000000000000022 /* GeoIPLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* GeoIPLookup.swift */; };
+		A10000000000000000000023 /* EventReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* EventReporter.swift */; };
+		A10000000000000000000024 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000030 /* Constants.swift */; };
+		A10000000000000000000025 /* EventModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000031 /* EventModel.swift */; };
+		A10000000000000000000026 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10000000000000000000050 /* NetworkExtension.framework */; };
+		A10000000000000000000027 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000026 /* main.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000090 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000000000000000000000;
+			remoteInfo = NetMapFilterExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000080 /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions";
+			dstSubfolderSpec = 16;
+			files = (
+				A10000000000000000000017 /* NetMapFilterExtension.appex in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		D10000000000000000000010 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D10000000000000000000011 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		D10000000000000000000012 /* ExtensionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionManager.swift; sourceTree = "<group>"; };
+		D10000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D10000000000000000000014 /* NetMapApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NetMapApp.entitlements; sourceTree = "<group>"; };
+		D10000000000000000000020 /* FilterDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterDataProvider.swift; sourceTree = "<group>"; };
+		D10000000000000000000021 /* RuleManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleManager.swift; sourceTree = "<group>"; };
+		D10000000000000000000022 /* GeoIPLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoIPLookup.swift; sourceTree = "<group>"; };
+		D10000000000000000000023 /* EventReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventReporter.swift; sourceTree = "<group>"; };
+		D10000000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D10000000000000000000025 /* NetMapFilterExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NetMapFilterExtension.entitlements; sourceTree = "<group>"; };
+		D10000000000000000000026 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		D10000000000000000000030 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		D10000000000000000000031 /* EventModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventModel.swift; sourceTree = "<group>"; };
+		D10000000000000000000040 /* NetMapApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NetMapApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D10000000000000000000041 /* NetMapFilterExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = NetMapFilterExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D10000000000000000000050 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
+		D10000000000000000000051 /* SystemExtensions.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemExtensions.framework; path = System/Library/Frameworks/SystemExtensions.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B10000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000015 /* SystemExtensions.framework in Frameworks */,
+				A10000000000000000000016 /* NetworkExtension.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000026 /* NetworkExtension.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000002 /* root */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000001 /* NetMapApp */,
+				D10000000000000000000002 /* NetMapFilterExtension */,
+				D10000000000000000000003 /* Shared */,
+				D10000000000000000000004 /* Frameworks */,
+				A10000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000040 /* NetMapApp.app */,
+				D10000000000000000000041 /* NetMapFilterExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000001 /* NetMapApp */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000010 /* AppDelegate.swift */,
+				D10000000000000000000011 /* ContentView.swift */,
+				D10000000000000000000012 /* ExtensionManager.swift */,
+				D10000000000000000000013 /* Info.plist */,
+				D10000000000000000000014 /* NetMapApp.entitlements */,
+			);
+			path = NetMapApp;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000002 /* NetMapFilterExtension */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000026 /* main.swift */,
+				D10000000000000000000020 /* FilterDataProvider.swift */,
+				D10000000000000000000021 /* RuleManager.swift */,
+				D10000000000000000000022 /* GeoIPLookup.swift */,
+				D10000000000000000000023 /* EventReporter.swift */,
+				D10000000000000000000024 /* Info.plist */,
+				D10000000000000000000025 /* NetMapFilterExtension.entitlements */,
+			);
+			path = NetMapFilterExtension;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000003 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000030 /* Constants.swift */,
+				D10000000000000000000031 /* EventModel.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000004 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000050 /* NetworkExtension.framework */,
+				D10000000000000000000051 /* SystemExtensions.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B10000000000000000000000 /* NetMapApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B10000000000000000000006 /* Build configuration list for PBXNativeTarget "NetMapApp" */;
+			buildPhases = (
+				B10000000000000000000001 /* Sources */,
+				B10000000000000000000002 /* Frameworks */,
+				A10000000000000000000080 /* Embed System Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000091 /* PBXTargetDependency */,
+			);
+			name = NetMapApp;
+			productName = NetMapApp;
+			productReference = D10000000000000000000040 /* NetMapApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C10000000000000000000000 /* NetMapFilterExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000005 /* Build configuration list for PBXNativeTarget "NetMapFilterExtension" */;
+			buildPhases = (
+				C10000000000000000000001 /* Sources */,
+				C10000000000000000000002 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NetMapFilterExtension;
+			productName = NetMapFilterExtension;
+			productReference = D10000000000000000000041 /* NetMapFilterExtension.appex */;
+			productType = "com.apple.product-type.system-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					B10000000000000000000000 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					C10000000000000000000000 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = A10000000000000000000005 /* Build configuration list for PBXProject "NetMapFilter" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000002 /* root */;
+			productRefGroup = A10000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B10000000000000000000000 /* NetMapApp */,
+				C10000000000000000000000 /* NetMapFilterExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B10000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000010 /* AppDelegate.swift in Sources */,
+				A10000000000000000000011 /* ContentView.swift in Sources */,
+				A10000000000000000000012 /* ExtensionManager.swift in Sources */,
+				A10000000000000000000013 /* Constants.swift in Sources */,
+				A10000000000000000000014 /* EventModel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000027 /* main.swift in Sources */,
+				A10000000000000000000020 /* FilterDataProvider.swift in Sources */,
+				A10000000000000000000021 /* RuleManager.swift in Sources */,
+				A10000000000000000000022 /* GeoIPLookup.swift in Sources */,
+				A10000000000000000000023 /* EventReporter.swift in Sources */,
+				A10000000000000000000024 /* Constants.swift in Sources */,
+				A10000000000000000000025 /* EventModel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000091 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000000000000000000000 /* NetMapFilterExtension */;
+			targetProxy = A10000000000000000000090 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A10000000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		B10000000000000000000004 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetMapApp/NetMapApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = NetMapApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.iraven.netmap.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B10000000000000000000005 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetMapApp/NetMapApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = NetMapApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.iraven.netmap.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C10000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetMapFilterExtension/NetMapFilterExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = NetMapFilterExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.iraven.netmap.app.filter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				SYSTEM_EXTENSION_API_VERSION = 1;
+			};
+			name = Debug;
+		};
+		C10000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetMapFilterExtension/NetMapFilterExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = NetMapFilterExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.iraven.netmap.app.filter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				SYSTEM_EXTENSION_API_VERSION = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000005 /* Build configuration list for PBXProject "NetMapFilter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000006 /* Debug */,
+				A10000000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B10000000000000000000006 /* Build configuration list for PBXNativeTarget "NetMapApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B10000000000000000000004 /* Debug */,
+				B10000000000000000000005 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000005 /* Build configuration list for PBXNativeTarget "NetMapFilterExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000000000000000000003 /* Debug */,
+				C10000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

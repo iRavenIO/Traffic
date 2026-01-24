@@ -10,6 +10,15 @@
 <body>
     <div id="map"></div>
 
+    <!-- Apps Panel (left) -->
+    <div id="apps-panel">
+        <h3>Applications</h3>
+        <input type="text" id="app-search" placeholder="Search apps...">
+        <div id="apps-list"></div>
+        <button id="apps-clear-filter" class="btn-small" style="display:none;">Show All</button>
+    </div>
+
+    <!-- Stats Panel (right) -->
     <div id="stats-panel">
         <h2>NetMap</h2>
         <div class="stat-row">
@@ -25,9 +34,23 @@
             <span class="stat-value udp" id="udp-count">0</span>
         </div>
         <div class="stat-row">
+            <span class="stat-label">Blocked</span>
+            <span class="stat-value blocked" id="blocked-count">0</span>
+        </div>
+        <div class="stat-row">
             <span class="stat-label">Events/min</span>
             <span class="stat-value" id="events-per-min">0</span>
         </div>
+
+        <h3>Enforcement</h3>
+        <div class="enforcement-row">
+            <span class="stat-label">Firewall</span>
+            <label class="toggle-switch">
+                <input type="checkbox" id="enforcement-toggle">
+                <span class="toggle-slider"></span>
+            </label>
+        </div>
+        <button id="rules-btn" class="btn-small">Manage Rules</button>
 
         <h3>Top Countries</h3>
         <div id="top-countries"></div>
@@ -47,9 +70,48 @@
         <div id="connection-status" class="connected">Connected</div>
     </div>
 
+    <!-- Event Log (bottom) -->
     <div id="event-log">
         <h3>Recent Events</h3>
         <div id="log-entries"></div>
+    </div>
+
+    <!-- Rules Modal -->
+    <div id="rules-modal" class="modal" style="display:none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Traffic Rules</h2>
+                <button class="modal-close" id="rules-modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="rules-list"></div>
+                <div class="rule-form">
+                    <h3>Add Rule</h3>
+                    <div class="form-row">
+                        <label>Application</label>
+                        <select id="rule-app">
+                            <option value="*">All Apps (*)</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Mode</label>
+                        <select id="rule-mode">
+                            <option value="DENY_LIST">Deny List (block listed countries)</option>
+                            <option value="ALLOW_ONLY">Allow Only (allow only listed countries)</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Countries (comma-separated ISO codes)</label>
+                        <input type="text" id="rule-countries" placeholder="e.g. IR,CN,RU">
+                    </div>
+                    <div class="form-row">
+                        <label>Priority (lower = higher priority)</label>
+                        <input type="number" id="rule-priority" value="100" min="1" max="1000">
+                    </div>
+                    <button id="rule-add-btn" class="btn-primary">Add Rule</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

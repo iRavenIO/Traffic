@@ -17,10 +17,12 @@
 
     // State
     const markers = new Map(); // key -> { marker, timeout, event }
+    const apps = new Map(); // bundleID/name -> { count, blocked, countries }
     const TTL = 5 * 60 * 1000; // 5 minutes in ms
     let ws = null;
     let reconnectTimer = null;
     const maxLogEntries = 30;
+    let selectedApp = null; // null = show all
 
     // Filter state
     let filterTCP = true;
@@ -32,10 +34,21 @@
     const totalEventsEl = document.getElementById('total-events');
     const tcpCountEl = document.getElementById('tcp-count');
     const udpCountEl = document.getElementById('udp-count');
+    const blockedCountEl = document.getElementById('blocked-count');
     const eventsPerMinEl = document.getElementById('events-per-min');
     const topCountriesEl = document.getElementById('top-countries');
     const logEntriesEl = document.getElementById('log-entries');
     const connectionStatusEl = document.getElementById('connection-status');
+    const appsListEl = document.getElementById('apps-list');
+    const appSearchEl = document.getElementById('app-search');
+    const appsClearBtn = document.getElementById('apps-clear-filter');
+    const enforcementToggle = document.getElementById('enforcement-toggle');
+    const rulesBtn = document.getElementById('rules-btn');
+    const rulesModal = document.getElementById('rules-modal');
+    const rulesModalClose = document.getElementById('rules-modal-close');
+    const rulesListEl = document.getElementById('rules-list');
+    const ruleAppSelect = document.getElementById('rule-app');
+    const ruleAddBtn = document.getElementById('rule-add-btn');
 
     // Filter elements
     document.getElementById('filter-tcp').addEventListener('change', function() {
@@ -55,11 +68,64 @@
         refreshMarkers();
     });
 
+    // Apps panel
+    appSearchEl.addEventListener('input', function() {
+        renderAppsList();
+    });
+    appsClearBtn.addEventListener('click', function() {
+        selectedApp = null;
+        appsClearBtn.style.display = 'none';
+        refreshMarkers();
+        renderAppsList();
+    });
+
+    // Enforcement toggle
+    enforcementToggle.addEventListener('change', function() {
+        const endpoint = this.checked ? '/api/enforcement/enable' : '/api/enforcement/disable';
+        fetch(endpoint, { method: 'POST' });
+    });
+
+    // Rules modal
+    rulesBtn.addEventListener('click', function() {
+        rulesModal.style.display = 'flex';
+        loadRules();
+        populateAppSelect();
+    });
+    rulesModalClose.addEventListener('click', function() {
+        rulesModal.style.display = 'none';
+    });
+    rulesModal.addEventListener('click', function(e) {
+        if (e.target === rulesModal) rulesModal.style.display = 'none';
+    });
+
+    // Add rule
+    ruleAddBtn.addEventListener('click', function() {
+        const countriesRaw = document.getElementById('rule-countries').value.trim();
+        const countries = countriesRaw.split(',').map(function(c) { return c.trim().toUpperCase(); }).filter(Boolean);
+        const rule = {
+            app_identifier: ruleAppSelect.value,
+            app_name: ruleAppSelect.options[ruleAppSelect.selectedIndex].text,
+            mode: document.getElementById('rule-mode').value,
+            countries: countries,
+            priority: parseInt(document.getElementById('rule-priority').value) || 100,
+            enabled: true
+        };
+        fetch('/api/rules', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rule)
+        }).then(function() { loadRules(); });
+    });
+
     function shouldShow(event) {
         if (event.protocol === 'TCP' && !filterTCP) return false;
         if (event.protocol === 'UDP' && !filterUDP) return false;
         if (filterCountry && event.country !== filterCountry) return false;
         if (filterPort && event.dst_port !== filterPort) return false;
+        if (selectedApp) {
+            const appKey = event.bundle_id || event.process_name || '';
+            if (appKey !== selectedApp) return false;
+        }
         return true;
     }
 
@@ -72,23 +138,30 @@
     }
 
     function getMarkerColor(event) {
+        if (event.action === 'DROP') return '#e57373';
         if (event.protocol === 'TCP') return '#4fc3f7';
         return '#81c784';
+    }
+
+    function getMarkerClass(event) {
+        if (event.action === 'DROP') return 'pulse-marker blocked-marker';
+        return 'pulse-marker';
     }
 
     function createMarkerIcon(event, count) {
         const size = getMarkerSize(count || 1);
         const color = getMarkerColor(event);
+        const cls = getMarkerClass(event);
         return L.divIcon({
-            className: 'pulse-marker',
-            html: `<div style="
-                width: ${size}px;
-                height: ${size}px;
-                background: ${color};
-                border-radius: 50%;
-                opacity: 0.85;
-                border: 2px solid rgba(255,255,255,0.3);
-            "></div>`,
+            className: cls,
+            html: '<div style="' +
+                'width: ' + size + 'px;' +
+                'height: ' + size + 'px;' +
+                'background: ' + color + ';' +
+                'border-radius: 50%;' +
+                'opacity: 0.85;' +
+                'border: 2px solid rgba(255,255,255,0.3);' +
+            '"></div>',
             iconSize: [size, size],
             iconAnchor: [size/2, size/2]
         });
@@ -97,11 +170,13 @@
     function addOrUpdateMarker(event) {
         if (!shouldShow(event)) return;
 
-        const key = `${event.lat.toFixed(2)},${event.lon.toFixed(2)}`;
+        // Track app
+        trackApp(event);
+
+        const key = event.lat.toFixed(2) + ',' + event.lon.toFixed(2);
         const existing = markers.get(key);
 
         if (existing) {
-            // Update existing marker
             existing.count = (existing.count || 1) + 1;
             existing.event = event;
             existing.marker.setIcon(createMarkerIcon(event, existing.count));
@@ -109,18 +184,15 @@
             const popupContent = buildPopup(event, existing.count, existing.ports);
             existing.marker.setPopupContent(popupContent);
 
-            // Track ports
             if (!existing.ports.includes(event.dst_port)) {
                 existing.ports.push(event.dst_port);
                 if (existing.ports.length > 10) existing.ports.shift();
             }
 
-            // Reset TTL timer
             clearTimeout(existing.timeout);
-            existing.timeout = setTimeout(() => removeMarker(key), TTL);
+            existing.timeout = setTimeout(function() { removeMarker(key); }, TTL);
             existing.expiresAt = Date.now() + TTL;
         } else {
-            // Create new marker
             const marker = L.marker([event.lat, event.lon], {
                 icon: createMarkerIcon(event, 1)
             }).addTo(map);
@@ -128,7 +200,7 @@
             const popupContent = buildPopup(event, 1, [event.dst_port]);
             marker.bindPopup(popupContent);
 
-            const timeout = setTimeout(() => removeMarker(key), TTL);
+            const timeout = setTimeout(function() { removeMarker(key); }, TTL);
 
             markers.set(key, {
                 marker: marker,
@@ -143,20 +215,25 @@
 
     function buildPopup(event, count, ports) {
         const location = event.city
-            ? `${event.city}, ${event.country_name}`
+            ? event.city + ', ' + event.country_name
             : event.country_name;
         const portsStr = ports && ports.length > 0
             ? ports.slice(0, 5).join(', ')
             : event.dst_port;
-        return `
-            <strong>${location}</strong><br>
-            IP: ${event.dst_ip}<br>
-            Connections: ${count}<br>
-            Protocol: ${event.protocol}<br>
-            Ports: ${portsStr}<br>
-            ${event.org ? 'Org: ' + event.org + '<br>' : ''}
-            ${event.asn ? 'ASN: ' + event.asn : ''}
-        `;
+        const actionStr = event.action === 'DROP'
+            ? '<br><span style="color:#e57373;font-weight:600;">BLOCKED</span>'
+            : '';
+        const appStr = event.process_name
+            ? '<br>App: ' + event.process_name
+            : '';
+        return '<strong>' + location + '</strong><br>' +
+            'IP: ' + event.dst_ip + '<br>' +
+            'Connections: ' + count + '<br>' +
+            'Protocol: ' + event.protocol + '<br>' +
+            'Ports: ' + portsStr +
+            (event.org ? '<br>Org: ' + event.org : '') +
+            (event.asn ? '<br>ASN: ' + event.asn : '') +
+            appStr + actionStr;
     }
 
     function removeMarker(key) {
@@ -169,8 +246,7 @@
     }
 
     function refreshMarkers() {
-        // Re-evaluate visibility of all markers
-        markers.forEach((entry, key) => {
+        markers.forEach(function(entry, key) {
             const visible = shouldShow(entry.event);
             if (visible && !map.hasLayer(entry.marker)) {
                 entry.marker.addTo(map);
@@ -180,22 +256,81 @@
         });
     }
 
+    function trackApp(event) {
+        const appKey = event.bundle_id || event.process_name;
+        if (!appKey) return;
+
+        if (apps.has(appKey)) {
+            const app = apps.get(appKey);
+            app.count++;
+            if (event.action === 'DROP') app.blocked++;
+            if (!app.countries.includes(event.country) && app.countries.length < 5) {
+                app.countries.push(event.country);
+            }
+            app.lastSeen = Date.now();
+        } else {
+            apps.set(appKey, {
+                name: event.process_name || appKey,
+                bundleID: event.bundle_id || '',
+                count: 1,
+                blocked: event.action === 'DROP' ? 1 : 0,
+                countries: [event.country],
+                lastSeen: Date.now()
+            });
+        }
+        renderAppsList();
+    }
+
+    function renderAppsList() {
+        const search = appSearchEl.value.toLowerCase();
+        const sorted = Array.from(apps.entries()).sort(function(a, b) {
+            return b[1].count - a[1].count;
+        });
+
+        appsListEl.innerHTML = '';
+        sorted.forEach(function(entry) {
+            var key = entry[0];
+            var app = entry[1];
+            if (search && !app.name.toLowerCase().includes(search) && !key.toLowerCase().includes(search)) return;
+
+            var item = document.createElement('div');
+            item.className = 'app-item' + (selectedApp === key ? ' selected' : '');
+            var initial = app.name.charAt(0).toUpperCase();
+            var blockedBadge = app.blocked > 0
+                ? '<span class="app-blocked">' + app.blocked + '</span>'
+                : '';
+            item.innerHTML = '<span class="app-icon">' + initial + '</span>' +
+                '<span class="app-name">' + app.name + '</span>' +
+                '<span class="app-count">' + app.count + '</span>' +
+                blockedBadge;
+            item.addEventListener('click', function() {
+                selectedApp = key;
+                appsClearBtn.style.display = 'block';
+                refreshMarkers();
+                renderAppsList();
+            });
+            appsListEl.appendChild(item);
+        });
+    }
+
     function addLogEntry(event) {
         if (!shouldShow(event)) return;
 
         const time = new Date(event.timestamp).toLocaleTimeString();
         const protoClass = event.protocol === 'TCP' ? 'proto-tcp' : 'proto-udp';
         const location = event.city
-            ? `${event.country} (${event.city})`
+            ? event.country + ' (' + event.city + ')'
             : event.country_name || event.country;
+        const appPrefix = event.process_name ? '[' + event.process_name + '] ' : '';
+        const actionSuffix = event.action === 'DROP' ? ' <span class="log-blocked">(BLOCKED)</span>' : '';
+        const entryClass = event.action === 'DROP' ? 'log-entry log-entry-blocked' : 'log-entry';
 
         const entry = document.createElement('div');
-        entry.className = 'log-entry';
-        entry.innerHTML = `${time} <span class="${protoClass}">${event.protocol}</span> → ${event.dst_ip}:${event.dst_port} <span class="location">${location}</span>`;
+        entry.className = entryClass;
+        entry.innerHTML = time + ' ' + appPrefix + '<span class="' + protoClass + '">' + event.protocol + '</span> &rarr; ' + event.dst_ip + ':' + event.dst_port + ' <span class="location">' + location + '</span>' + actionSuffix;
 
         logEntriesEl.insertBefore(entry, logEntriesEl.firstChild);
 
-        // Limit log entries
         while (logEntriesEl.children.length > maxLogEntries) {
             logEntriesEl.removeChild(logEntriesEl.lastChild);
         }
@@ -205,7 +340,26 @@
         totalEventsEl.textContent = stats.total_events || 0;
         tcpCountEl.textContent = stats.tcp_count || 0;
         udpCountEl.textContent = stats.udp_count || 0;
+        blockedCountEl.textContent = stats.blocked_count || 0;
         eventsPerMinEl.textContent = (stats.events_per_min || 0).toFixed(1);
+        enforcementToggle.checked = stats.enforcement_on || false;
+
+        // Update apps from stats
+        if (stats.top_apps) {
+            stats.top_apps.forEach(function(as) {
+                var appKey = as.bundle_id || as.app_name;
+                if (!appKey) return;
+                apps.set(appKey, {
+                    name: as.app_name || appKey,
+                    bundleID: as.bundle_id || '',
+                    count: as.count,
+                    blocked: as.blocked || 0,
+                    countries: as.top_countries || [],
+                    lastSeen: Date.now()
+                });
+            });
+            renderAppsList();
+        }
 
         // Top countries
         topCountriesEl.innerHTML = '';
@@ -213,7 +367,7 @@
             stats.top_countries.forEach(function(c) {
                 const row = document.createElement('div');
                 row.className = 'country-row';
-                row.innerHTML = `<span>${c.country_name || c.country}</span><span class="count">${c.count}</span>`;
+                row.innerHTML = '<span>' + (c.country_name || c.country) + '</span><span class="count">' + c.count + '</span>';
                 topCountriesEl.appendChild(row);
             });
         }
@@ -222,7 +376,6 @@
     function handleInitMarkers(markersList) {
         if (!markersList) return;
         markersList.forEach(function(m) {
-            // Create synthetic event from aggregated marker
             const event = {
                 lat: m.lat,
                 lon: m.lon,
@@ -234,10 +387,13 @@
                 protocol: m.tcp_count >= m.udp_count ? 'TCP' : 'UDP',
                 org: '',
                 asn: '',
-                timestamp: m.last_seen
+                timestamp: m.last_seen,
+                process_name: m.app_name || '',
+                bundle_id: '',
+                action: m.blocked_count > 0 ? 'DROP' : (m.action || 'ALLOW')
             };
 
-            const key = `${m.lat.toFixed(2)},${m.lon.toFixed(2)}`;
+            const key = m.lat.toFixed(2) + ',' + m.lon.toFixed(2);
             const marker = L.marker([m.lat, m.lon], {
                 icon: createMarkerIcon(event, m.count)
             }).addTo(map);
@@ -245,10 +401,9 @@
             const popupContent = buildPopup(event, m.count, m.ports || []);
             marker.bindPopup(popupContent);
 
-            // Calculate remaining TTL
             const expiresAt = new Date(m.expires_at).getTime();
             const remaining = Math.max(expiresAt - Date.now(), 1000);
-            const timeout = setTimeout(() => removeMarker(key), remaining);
+            const timeout = setTimeout(function() { removeMarker(key); }, remaining);
 
             markers.set(key, {
                 marker: marker,
@@ -261,10 +416,54 @@
         });
     }
 
+    // Rules management
+    function loadRules() {
+        fetch('/api/rules').then(function(r) { return r.json(); }).then(function(rulesList) {
+            rulesListEl.innerHTML = '';
+            if (!rulesList || rulesList.length === 0) {
+                rulesListEl.innerHTML = '<div class="no-rules">No rules configured</div>';
+                return;
+            }
+            rulesList.forEach(function(rule) {
+                var item = document.createElement('div');
+                item.className = 'rule-item';
+                var modeLabel = rule.mode === 'ALLOW_ONLY' ? 'Allow Only' : 'Deny List';
+                item.innerHTML = '<div class="rule-info">' +
+                    '<strong>' + (rule.app_name || rule.app_identifier) + '</strong>' +
+                    '<span class="rule-mode">' + modeLabel + '</span>' +
+                    '<span class="rule-countries">' + (rule.countries || []).join(', ') + '</span>' +
+                    '<span class="rule-priority">P' + rule.priority + '</span>' +
+                    '</div>' +
+                    '<button class="rule-delete" data-id="' + rule.id + '">&times;</button>';
+                rulesListEl.appendChild(item);
+            });
+            // Delete handlers
+            rulesListEl.querySelectorAll('.rule-delete').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    fetch('/api/rules/' + this.dataset.id, { method: 'DELETE' })
+                        .then(function() { loadRules(); });
+                });
+            });
+        }).catch(function() {
+            rulesListEl.innerHTML = '<div class="no-rules">Failed to load rules</div>';
+        });
+    }
+
+    function populateAppSelect() {
+        // Reset to just wildcard
+        while (ruleAppSelect.options.length > 1) ruleAppSelect.remove(1);
+        apps.forEach(function(app, key) {
+            var opt = document.createElement('option');
+            opt.value = app.bundleID || key;
+            opt.textContent = app.name;
+            ruleAppSelect.appendChild(opt);
+        });
+    }
+
     // WebSocket connection
     function connect() {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/ws`;
+        const wsUrl = protocol + '//' + window.location.host + '/ws';
 
         ws = new WebSocket(wsUrl);
 
@@ -321,7 +520,12 @@
     // Start
     connect();
 
-    // Periodic cleanup of expired markers (backup to TTL timers)
+    // Load initial enforcement state
+    fetch('/api/enforcement').then(function(r) { return r.json(); }).then(function(data) {
+        enforcementToggle.checked = data.enabled || false;
+    }).catch(function() {});
+
+    // Periodic cleanup of expired markers
     setInterval(function() {
         const now = Date.now();
         markers.forEach(function(entry, key) {

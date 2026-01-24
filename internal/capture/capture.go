@@ -15,6 +15,33 @@ import (
 	"github.com/iRavenIO/Traffic/internal/store"
 )
 
+// ProcessAttributor is the interface for process attribution.
+type ProcessAttributor interface {
+	Attribute(protocol string, localIP string, localPort uint16, remoteIP string, remotePort uint16) Attribution
+}
+
+// Attribution holds process info (matches procattr.Attribution).
+type Attribution struct {
+	PID         int32
+	ProcessName string
+	BundleID    string
+	ExePath     string
+	Confidence  string
+}
+
+// RuleEvaluator is the interface for rule evaluation.
+type RuleEvaluator interface {
+	Evaluate(appIdentifier, countryCode string) Verdict
+	GetEnforcement() bool
+}
+
+// Verdict holds rule evaluation result.
+type Verdict struct {
+	Action string
+	RuleID string
+	Reason string
+}
+
 // Config holds capture configuration.
 type Config struct {
 	Interface    string
@@ -22,6 +49,8 @@ type Config struct {
 	Promiscuous  bool
 	GeoIPDB      *geoip.DB
 	Store        *store.Store
+	Attributor   ProcessAttributor
+	Rules        RuleEvaluator
 	AnonymizeSrc bool
 	Logger       *log.Logger
 }
@@ -175,7 +204,31 @@ func (c *Capturer) processPacket(pkt gopacket.Packet) {
 		Lon:         geo.Lon,
 		ASN:         geo.ASN,
 		Org:         geo.Org,
+		Source:      "pcap",
 		Key:         fmt.Sprintf("%s:%s:%d", protocol, dstIP, dstPort),
+	}
+
+	// Process attribution
+	if c.cfg.Attributor != nil {
+		attr := c.cfg.Attributor.Attribute(protocol, srcIP, srcPort, remoteIP(dstIP), dstPort)
+		event.ProcessName = attr.ProcessName
+		event.BundleID = attr.BundleID
+		event.ExePath = attr.ExePath
+		event.PID = attr.PID
+		event.Confidence = attr.Confidence
+	}
+
+	// Rule evaluation
+	if c.cfg.Rules != nil {
+		appID := event.BundleID
+		if appID == "" {
+			appID = event.ProcessName
+		}
+		verdict := c.cfg.Rules.Evaluate(appID, geo.Country)
+		event.Action = verdict.Action
+		event.RuleID = verdict.RuleID
+	} else {
+		event.Action = "ALLOW"
 	}
 
 	if c.cfg.Store.Add(event) && c.cfg.Logger != nil {
@@ -183,9 +236,21 @@ func (c *Capturer) processPacket(pkt gopacket.Packet) {
 		if geo.City != "" {
 			location = fmt.Sprintf("%s (%s)", geo.Country, geo.City)
 		}
-		c.cfg.Logger.Printf("%s %s:%d -> %s:%d %s",
-			protocol, displaySrcIP, srcPort, dstIP, dstPort, location)
+		appInfo := ""
+		if event.ProcessName != "" {
+			appInfo = fmt.Sprintf("[%s] ", event.ProcessName)
+		}
+		actionInfo := ""
+		if event.Action == "DROP" {
+			actionInfo = " (BLOCKED)"
+		}
+		c.cfg.Logger.Printf("%s%s %s:%d -> %s:%d %s%s",
+			appInfo, protocol, displaySrcIP, srcPort, dstIP, dstPort, location, actionInfo)
 	}
+}
+
+func remoteIP(ip string) string {
+	return ip
 }
 
 func (c *Capturer) localIPsList() []string {
