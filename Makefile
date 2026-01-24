@@ -3,7 +3,8 @@ BUILD_DIR := ./build
 GEOIP_DB := GeoLite2-City.mmdb
 EXTENSION_DIR := ./extension
 
-.PHONY: build run test lint clean setup help build-extension install-extension build-all
+.PHONY: build run test lint clean setup help build-extension install-extension build-all \
+       daemon daemon-install daemon-uninstall daemon-start daemon-stop daemon-restart daemon-logs daemon-logs-follow
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -86,6 +87,30 @@ setup: ## Download GeoLite2 database (requires MAXMIND_LICENSE_KEY env var)
 	fi
 	curl -sSL "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City&license_key=$(MAXMIND_LICENSE_KEY)&suffix=tar.gz" | tar xz --strip-components=1 -C . --include='*/*.mmdb'
 	@echo "Downloaded $(GEOIP_DB)"
+
+daemon: build ## Run daemon in foreground
+	sudo $(BUILD_DIR)/$(BINARY) daemon
+
+daemon-install: build ## Install LaunchAgent for daemon auto-start
+	$(BUILD_DIR)/$(BINARY) daemon install
+
+daemon-uninstall: build ## Remove LaunchAgent
+	$(BUILD_DIR)/$(BINARY) daemon uninstall
+
+daemon-start: build ## Start daemon via launchctl
+	$(BUILD_DIR)/$(BINARY) daemon start
+
+daemon-stop: build ## Stop daemon via launchctl
+	$(BUILD_DIR)/$(BINARY) daemon stop
+
+daemon-restart: build ## Restart daemon via launchctl
+	$(BUILD_DIR)/$(BINARY) daemon restart
+
+daemon-logs: build ## Tail daemon logs
+	$(BUILD_DIR)/$(BINARY) daemon logs --tail 50
+
+daemon-logs-follow: build ## Follow daemon logs
+	$(BUILD_DIR)/$(BINARY) daemon logs -f
 
 quick-start: build ## Quick start: build and show usage
 	@echo ""

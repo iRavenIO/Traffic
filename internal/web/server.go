@@ -7,7 +7,9 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +35,10 @@ type Server struct {
 	clients   map[*wsClient]bool
 
 	httpServer *http.Server
+
+	// Daemon metadata for /status endpoint
+	startedAt        time.Time
+	captureInterface string
 }
 
 type wsClient struct {
@@ -54,7 +60,16 @@ func NewServer(s *store.Store, addr string, logger *log.Logger, rulesEngine ...*
 		logger: logger,
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
-				return true // local only, allow all origins
+				origin := r.Header.Get("Origin")
+				if origin == "" {
+					return true // non-browser client
+				}
+				u, err := url.Parse(origin)
+				if err != nil {
+					return false
+				}
+				host := u.Hostname()
+				return host == "127.0.0.1" || host == "localhost" || host == "::1"
 			},
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
@@ -78,6 +93,10 @@ func (s *Server) Start() error {
 	}
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
+	// Health/status endpoints
+	mux.HandleFunc("/healthz", s.handleHealthz)
+	mux.HandleFunc("/status", s.handleStatus)
+
 	// API endpoints
 	mux.HandleFunc("/api/events", s.handleEvents)
 	mux.HandleFunc("/api/stats", s.handleStats)
@@ -100,6 +119,54 @@ func (s *Server) Start() error {
 
 	s.logger.Printf("Dashboard available at http://%s", s.addr)
 	return s.httpServer.ListenAndServe()
+}
+
+// SetStartedAt sets the daemon start time for the /status endpoint.
+func (s *Server) SetStartedAt(t time.Time) {
+	s.startedAt = t
+}
+
+// SetCaptureInterface sets the capture interface name for the /status endpoint.
+func (s *Server) SetCaptureInterface(iface string) {
+	s.captureInterface = iface
+}
+
+// StartWithListener starts the server using an existing net.Listener.
+func (s *Server) StartWithListener(ln net.Listener) error {
+	mux := http.NewServeMux()
+
+	// Serve static files
+	staticFS, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		return err
+	}
+	mux.Handle("/", http.FileServer(http.FS(staticFS)))
+
+	// Health/status endpoints
+	mux.HandleFunc("/healthz", s.handleHealthz)
+	mux.HandleFunc("/status", s.handleStatus)
+
+	// API endpoints
+	mux.HandleFunc("/api/events", s.handleEvents)
+	mux.HandleFunc("/api/stats", s.handleStats)
+	mux.HandleFunc("/api/markers", s.handleMarkers)
+	mux.HandleFunc("/api/apps", s.handleApps)
+	mux.HandleFunc("/api/rules", s.handleRules)
+	mux.HandleFunc("/api/rules/", s.handleRuleByID)
+	mux.HandleFunc("/api/enforcement", s.handleEnforcement)
+	mux.HandleFunc("/api/enforcement/enable", s.handleEnforcementEnable)
+	mux.HandleFunc("/api/enforcement/disable", s.handleEnforcementDisable)
+	mux.HandleFunc("/ws", s.handleWebSocket)
+
+	s.httpServer = &http.Server{
+		Handler: mux,
+	}
+
+	// Start event broadcaster
+	go s.broadcastEvents()
+
+	s.logger.Printf("Dashboard available at http://%s", s.addr)
+	return s.httpServer.Serve(ln)
 }
 
 // Stop gracefully shuts down the server.
@@ -141,6 +208,61 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	apps := s.store.AppStats()
 	json.NewEncoder(w).Encode(apps)
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+// statusResponse is the JSON structure for the /status endpoint.
+type statusResponse struct {
+	Status             string  `json:"status"`
+	UptimeSeconds      float64 `json:"uptime_seconds"`
+	StartedAt          string  `json:"started_at"`
+	Port               int     `json:"port"`
+	BindAddress        string  `json:"bind_address"`
+	EnforcementEnabled bool    `json:"enforcement_enabled"`
+	CaptureInterface   string  `json:"capture_interface"`
+	ActiveEvents       int     `json:"active_events"`
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	enforcement := false
+	if s.rulesEngine != nil {
+		enforcement = s.rulesEngine.GetEnforcement()
+	}
+
+	// Parse port from addr
+	port := 0
+	if _, portStr, err := net.SplitHostPort(s.addr); err == nil {
+		if p, err := net.LookupPort("tcp", portStr); err == nil {
+			port = p
+		}
+	}
+
+	uptime := float64(0)
+	startedAtStr := ""
+	if !s.startedAt.IsZero() {
+		uptime = time.Since(s.startedAt).Seconds()
+		startedAtStr = s.startedAt.UTC().Format(time.RFC3339)
+	}
+
+	resp := statusResponse{
+		Status:             "ok",
+		UptimeSeconds:      uptime,
+		StartedAt:          startedAtStr,
+		Port:               port,
+		BindAddress:        s.addr,
+		EnforcementEnabled: enforcement,
+		CaptureInterface:   s.captureInterface,
+		ActiveEvents:       len(s.store.ActiveEvents()),
+	}
+
+	json.NewEncoder(w).Encode(resp)
 }
 
 func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {

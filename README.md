@@ -12,14 +12,17 @@ cd Traffic
 # Build
 make build
 
-# Run (requires sudo for packet capture)
-sudo ./build/netmap monitor
+# Run as daemon (recommended, binds to localhost:8945)
+sudo ./build/netmap daemon
+
+# Or install as LaunchAgent for auto-start on login
+./build/netmap daemon install
 
 # Open the dashboard
-open http://127.0.0.1:8080
+open http://127.0.0.1:8945
 ```
 
-That's it. The GeoLite2-City.mmdb database is included in the repository.
+The GeoLite2-City.mmdb database is included in the repository.
 
 ## What It Does
 
@@ -36,17 +39,115 @@ When your Mac sends a network request (HTTP, DNS, WebSocket, anything), NetMap:
 
 The dashboard shows:
 - **World map** (dark theme) with pulsing markers at destination locations
+- **Apps panel** (top-left): list of observed applications with connection counts
 - **Stats panel** (top-right): total events, TCP/UDP counts, events/min, top 5 countries
 - **Event log** (bottom): scrolling list of recent connections with protocol, IP, port, and location
 - **Filters**: toggle TCP/UDP, filter by country code or specific port
 
 Markers pulse when they appear and grow larger with more connections to the same location. After 5 minutes of inactivity, markers are removed automatically.
 
+### Map Click-to-Filter
+
+Click a marker (point) on the map to filter by that application:
+
+- **Click a marker**: filters the map to show only that app's connections. A badge appears at the top of the map showing "Filter: AppName" with a dismiss button.
+- **Click empty map area**: clears the filter and shows all apps again.
+- **Click a different app's marker** while filtered: switches the filter to the newly clicked app.
+- The filter badge's **x button** also clears the filter.
+- If the filtered app has no active markers (all expired), a centered message shows "No points for AppName in last 5 minutes" while keeping the filter active until cleared.
+
+The popup on each marker shows: app name, bundle ID, destination (country + ip:port + protocol), status (Allowed/Blocked), and timestamp.
+
 ## CLI Reference
+
+### `netmap daemon`
+
+Run as a long-running background service on `127.0.0.1:8945`. This is the recommended way to run NetMap.
+
+```bash
+sudo ./build/netmap daemon [flags]
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--port` | `8945` | Port to listen on (also via `NETMAP_PORT` env) |
+| `--iface` | auto-detect (en0) | Network interface to capture on |
+| `--ttl` | `5m` | How long markers stay on the map |
+| `--dedup` | `3s` | Deduplication window for repeated connections |
+| `--geoip` | `./GeoLite2-City.mmdb` | Path to MaxMind database file |
+| `--anonymize` | `false` | Hide local source IP in logs and UI |
+| `--db` | `./netmap.db` | Path to rules database |
+
+The daemon:
+- Binds exclusively to `127.0.0.1` (never `0.0.0.0`)
+- Verifies the listener is loopback-only after binding
+- Fails with a clear error if port 8945 is already in use (no auto-pick)
+- Writes a PID file to `~/.netmap/netmap.pid`
+- Logs to `~/.netmap/logs/daemon.log` with automatic rotation (10MB, 5 backups)
+- Handles signals: `SIGINT`/`SIGTERM` for graceful shutdown, `SIGHUP` for rule reload
+
+#### `netmap daemon install`
+
+Install a macOS LaunchAgent so the daemon starts automatically on login.
+
+```bash
+./build/netmap daemon install
+```
+
+This creates `~/Library/LaunchAgents/com.netmap.daemon.plist` and loads it via `launchctl`.
+
+#### `netmap daemon uninstall`
+
+Remove the LaunchAgent and stop auto-starting.
+
+```bash
+./build/netmap daemon uninstall
+```
+
+#### `netmap daemon start` / `stop` / `restart`
+
+Control the daemon via launchctl:
+
+```bash
+./build/netmap daemon start
+./build/netmap daemon stop
+./build/netmap daemon restart
+```
+
+#### `netmap daemon logs`
+
+Tail the daemon log file.
+
+```bash
+./build/netmap daemon logs              # Last 50 lines
+./build/netmap daemon logs --tail 100   # Last 100 lines
+./build/netmap daemon logs -f           # Follow (live tail)
+```
+
+### `netmap status`
+
+Show daemon status from a running instance.
+
+```bash
+./build/netmap status
+```
+
+Output:
+```
+Status:        ok
+Bind Address:  127.0.0.1:8945
+Started At:    2026-01-24T10:00:00Z
+Uptime:        1h30m0s
+Interface:     en0
+Enforcement:   false
+Active Events: 42
+```
+
+If the daemon is not running, prints "Daemon is not running."
 
 ### `netmap monitor`
 
-Start packet capture and the web dashboard.
+Start packet capture and the web dashboard (foreground, standalone mode).
 
 ```bash
 sudo ./build/netmap monitor [flags]
@@ -103,24 +204,70 @@ Available network interfaces:
 Export events as JSON from a running NetMap instance.
 
 ```bash
-./build/netmap export --since 10m --http 127.0.0.1:8080
+./build/netmap export --since 10m
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--since` | `10m` | How far back to export |
-| `--http` | `127.0.0.1:8080` | Address of running NetMap instance |
+| `--http` | `127.0.0.1:8945` | Address of running instance |
 | `--format` | `json` | Export format |
+
+### `netmap apps`
+
+List observed applications from a running instance.
+
+```bash
+./build/netmap apps
+```
+
+### `netmap enforce`
+
+Start capture with Network Extension enforcement (requires the extension to be installed).
+
+```bash
+sudo ./build/netmap enforce [flags]
+```
+
+Same flags as `netmap monitor`.
+
+### `netmap rules`
+
+Manage traffic rules:
+
+```bash
+./build/netmap rules list
+./build/netmap rules add --app com.apple.safari --mode deny-list --countries IR,CN
+./build/netmap rules remove <rule-id>
+```
+
+### `netmap enforcement`
+
+Toggle enforcement on or off:
+
+```bash
+./build/netmap enforcement on
+./build/netmap enforcement off
+```
 
 ## REST API
 
-While `netmap monitor` is running, these endpoints are available:
+While the daemon (or monitor) is running, these endpoints are available:
 
 | Endpoint | Description |
 |----------|-------------|
+| `GET /healthz` | Health check (always returns `{"status":"ok"}`) |
+| `GET /status` | Daemon status (uptime, port, interface, active events) |
 | `GET /api/events` | All active (non-expired) events as JSON |
 | `GET /api/stats` | Current statistics (counts, top countries) |
 | `GET /api/markers` | Aggregated markers (grouped by location) |
+| `GET /api/apps` | Per-app statistics |
+| `GET /api/rules` | List rules (POST to create) |
+| `PUT /api/rules/{id}` | Update a rule |
+| `DELETE /api/rules/{id}` | Delete a rule |
+| `GET /api/enforcement` | Get enforcement status |
+| `POST /api/enforcement/enable` | Enable enforcement |
+| `POST /api/enforcement/disable` | Disable enforcement |
 | `WS /ws` | WebSocket stream of real-time events and stats |
 
 ### WebSocket Message Types
@@ -135,21 +282,35 @@ While `netmap monitor` is running, these endpoints are available:
 
 ```
 Traffic/
-├── cmd/netmap/main.go           # CLI entry point (cobra)
+├── cmd/netmap/main.go           # CLI entry point (cobra commands)
 ├── internal/
 │   ├── capture/capture.go       # libpcap packet capture + BPF filtering
+│   ├── daemon/
+│   │   ├── daemon.go            # Daemon lifecycle, startup, signal handling
+│   │   ├── logger.go            # Structured logging with file rotation
+│   │   ├── launchd.go           # LaunchAgent plist generation + launchctl
+│   │   └── daemon_test.go       # Tests
 │   ├── geoip/geoip.go           # MaxMind DB wrapper with caching
+│   ├── netipc/                  # IPC between daemon and Network Extension
+│   ├── procattr/                # Process attribution (PID -> app name/bundle)
+│   ├── rules/
+│   │   ├── engine.go            # Rules evaluation engine
+│   │   ├── model.go             # Rule data structures
+│   │   └── store.go             # SQLite-backed rule persistence
 │   ├── store/
 │   │   ├── event.go             # Event, Stats, AggregatedMarker types
 │   │   └── store.go             # In-memory TTL store + pub/sub
 │   └── web/
-│       ├── server.go            # HTTP + WebSocket server
+│       ├── server.go            # HTTP + WebSocket server + health/status
 │       └── static/              # Embedded frontend assets
 │           ├── index.html       # Dashboard page
 │           ├── style.css        # Dark glassmorphism theme
-│           └── app.js           # Leaflet map + WebSocket client
+│           └── app.js           # Leaflet map + WebSocket + app filtering
+├── configs/
+│   └── com.netmap.daemon.plist  # Reference LaunchAgent plist
+├── extension/                   # macOS Network Extension (Swift)
 ├── GeoLite2-City.mmdb           # MaxMind GeoIP database (included)
-├── Makefile                     # Build, test, run targets
+├── Makefile                     # Build, test, run, daemon targets
 └── README.md
 ```
 
@@ -189,29 +350,50 @@ Traffic/
 - Non-blocking broadcast: slow clients are skipped, never stalling capture
 - Ping/pong keepalive every 30 seconds
 
+### Daemon Mode (internal/daemon)
+
+- Binds exclusively to `127.0.0.1:8945` with post-listen loopback verification
+- Structured logging to `~/.netmap/logs/daemon.log` with 10MB rotation (5 backups)
+- PID file at `~/.netmap/netmap.pid`
+- Signal handling: SIGINT/SIGTERM for shutdown, SIGHUP for rule reload
+- LaunchAgent integration: generates plist, controls via launchctl
+- Starts all components: capture, store, rules, process attributor, IPC, web server
+
 ### Frontend (internal/web/static)
 
 - Leaflet.js with OpenStreetMap tiles (CSS-inverted for dark theme)
 - Pulsing circle markers sized by connection count
-- Blue = TCP, Green = UDP
+- Blue = TCP, Green = UDP, Red = Blocked
 - Client-side TTL: markers removed after their expiration time
-- Popups show: location, IP, connection count, ports, ASN/org
+- **Click-to-filter**: click a marker to filter by app, click empty map to clear
+- Filter badge: shows active app filter with dismiss button
+- Apps panel: click any app to filter, with search
+- Popups show: app name, bundle ID, destination, protocol, status, timestamp
 - Filters: TCP/UDP toggle, country code input, port filter
 - Event log: scrolling list of last 30 events
+- App identity via `getAppKey()`: prefers bundle_id, falls back to process_name
 
 ## Makefile Targets
 
 ```bash
-make build          # Build ./build/netmap
-make run            # Build + sudo run
-make run-no-sudo    # Build + run without sudo (capture may fail)
-make test           # Run tests with race detector
-make test-cover     # Tests + HTML coverage report
-make lint           # go vet + golangci-lint
-make fmt            # go fmt
-make clean          # Remove build artifacts
-make list-ifaces    # Show network interfaces
-make help           # Show all targets
+make build              # Build ./build/netmap
+make run                # Build + sudo run (monitor mode)
+make run-no-sudo        # Build + run without sudo (capture may fail)
+make daemon             # Build + sudo run (daemon mode on :8945)
+make daemon-install     # Install LaunchAgent for auto-start
+make daemon-uninstall   # Remove LaunchAgent
+make daemon-start       # Start daemon via launchctl
+make daemon-stop        # Stop daemon via launchctl
+make daemon-restart     # Restart daemon via launchctl
+make daemon-logs        # Tail last 50 log lines
+make daemon-logs-follow # Follow daemon logs (live tail)
+make test               # Run tests with race detector
+make test-cover         # Tests + HTML coverage report
+make lint               # go vet + golangci-lint
+make fmt                # go fmt
+make clean              # Remove build artifacts
+make list-ifaces        # Show network interfaces
+make help               # Show all targets
 ```
 
 ## Terminal Output
@@ -279,9 +461,10 @@ Or register at https://www.maxmind.com/en/geolite2/signup for an official copy.
 
 ### Dashboard not loading
 
-- Ensure the server started (check terminal for "Dashboard available at" message)
-- Default address is http://127.0.0.1:8080
-- Try a different port: `--http 127.0.0.1:9090`
+- Ensure the daemon/server started (check `netmap status` or terminal output)
+- Daemon default address is http://127.0.0.1:8945
+- Monitor default address is http://127.0.0.1:8080
+- Try a different port: `--port 9090` (daemon) or `--http 127.0.0.1:9090` (monitor)
 
 ### High CPU usage
 
@@ -292,11 +475,15 @@ If you're on a high-traffic network:
 
 ## Security
 
-- Dashboard binds to `127.0.0.1` only (not exposed to LAN)
+- Dashboard binds to `127.0.0.1` only (never `0.0.0.0`, not exposed to LAN)
+- Post-listen safety check: daemon verifies the listener is on a loopback address
+- WebSocket origin check: rejects connections from non-localhost origins
 - No packet payloads are captured or stored — only metadata (IPs, ports, timestamps)
+- Daemon logs do not record individual IP addresses or packet data
 - Use `--anonymize` to mask local IPs in terminal output and the dashboard
 - The binary requires root only for the pcap capture privilege
 - GeoIP database is read-only, never modified
+- PID file and logs stored in `~/.netmap/` with restrictive permissions (0700/0600)
 
 ## Dependencies
 
@@ -307,6 +494,7 @@ If you're on a high-traffic network:
 | [gorilla/websocket](https://github.com/gorilla/websocket) | WebSocket server |
 | [spf13/cobra](https://github.com/spf13/cobra) | CLI framework |
 | [google/uuid](https://github.com/google/uuid) | Unique event IDs |
+| [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) | SQLite3 driver (pure Go) |
 | [Leaflet.js](https://leafletjs.com/) | Map rendering (CDN) |
 | [OpenStreetMap](https://www.openstreetmap.org/) | Map tiles |
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iRavenIO/Traffic/internal/capture"
+	"github.com/iRavenIO/Traffic/internal/daemon"
 	"github.com/iRavenIO/Traffic/internal/geoip"
 	"github.com/iRavenIO/Traffic/internal/netipc"
 	"github.com/iRavenIO/Traffic/internal/procattr"
@@ -26,13 +28,16 @@ import (
 )
 
 var (
-	flagIface     string
-	flagHTTP      string
-	flagTTL       string
-	flagGeoIP     string
-	flagDedupWin  string
-	flagAnonymize bool
-	flagDBPath    string
+	flagIface      string
+	flagHTTP       string
+	flagTTL        string
+	flagGeoIP      string
+	flagDedupWin   string
+	flagAnonymize  bool
+	flagDBPath     string
+	flagDaemonPort int
+	flagLogTail    int
+	flagLogFollow  bool
 )
 
 func main() {
@@ -83,7 +88,7 @@ func main() {
 		Short: "Export recent events from running instance",
 		RunE:  runExport,
 	}
-	exportCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8080", "Dashboard address to query")
+	exportCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8945", "Daemon address to query")
 	exportCmd.Flags().String("format", "json", "Export format (json)")
 	exportCmd.Flags().String("since", "10m", "Export events from this duration ago")
 
@@ -135,7 +140,7 @@ func main() {
 		Short: "List observed applications from running instance",
 		RunE:  runApps,
 	}
-	appsCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8080", "Dashboard address to query")
+	appsCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8945", "Daemon address to query")
 
 	// status command
 	statusCmd := &cobra.Command{
@@ -143,9 +148,63 @@ func main() {
 		Short: "Show current status from running instance",
 		RunE:  runStatus,
 	}
-	statusCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8080", "Dashboard address to query")
+	statusCmd.Flags().StringVar(&flagHTTP, "http", "127.0.0.1:8945", "Daemon address to query")
 
-	rootCmd.AddCommand(monitorCmd, enforceCmd, listIfacesCmd, exportCmd, rulesCmd, enforcementCmd, appsCmd, statusCmd)
+	// daemon command group
+	daemonCmd := &cobra.Command{
+		Use:   "daemon",
+		Short: "Run as a background daemon (foreground, for launchd)",
+		RunE:  runDaemon,
+	}
+	daemonCmd.Flags().IntVar(&flagDaemonPort, "port", 0, "Port to listen on (default 8945)")
+	daemonCmd.Flags().StringVar(&flagIface, "iface", "", "Network interface (default: auto-detect)")
+	daemonCmd.Flags().StringVar(&flagGeoIP, "geoip", "./GeoLite2-City.mmdb", "Path to MaxMind GeoIP database")
+	daemonCmd.Flags().StringVar(&flagTTL, "ttl", "5m", "Event TTL duration")
+	daemonCmd.Flags().StringVar(&flagDedupWin, "dedup", "3s", "Deduplication window")
+	daemonCmd.Flags().BoolVar(&flagAnonymize, "anonymize", false, "Anonymize local IP in logs/UI")
+	daemonCmd.Flags().StringVar(&flagDBPath, "db", "./netmap.db", "Path to rules database")
+
+	daemonInstallCmd := &cobra.Command{
+		Use:   "install",
+		Short: "Install LaunchAgent and start daemon",
+		RunE:  runDaemonInstall,
+	}
+
+	daemonUninstallCmd := &cobra.Command{
+		Use:   "uninstall",
+		Short: "Unload and remove LaunchAgent",
+		RunE:  runDaemonUninstall,
+	}
+
+	daemonStartCmd := &cobra.Command{
+		Use:   "start",
+		Short: "Start the daemon via launchctl",
+		RunE:  runDaemonStart,
+	}
+
+	daemonStopCmd := &cobra.Command{
+		Use:   "stop",
+		Short: "Stop the daemon via launchctl",
+		RunE:  runDaemonStop,
+	}
+
+	daemonRestartCmd := &cobra.Command{
+		Use:   "restart",
+		Short: "Restart the daemon via launchctl",
+		RunE:  runDaemonRestart,
+	}
+
+	daemonLogsCmd := &cobra.Command{
+		Use:   "logs",
+		Short: "Tail daemon log file",
+		RunE:  runDaemonLogs,
+	}
+	daemonLogsCmd.Flags().IntVar(&flagLogTail, "tail", 50, "Number of lines to show")
+	daemonLogsCmd.Flags().BoolVarP(&flagLogFollow, "follow", "f", false, "Follow log output")
+
+	daemonCmd.AddCommand(daemonInstallCmd, daemonUninstallCmd, daemonStartCmd, daemonStopCmd, daemonRestartCmd, daemonLogsCmd)
+
+	rootCmd.AddCommand(monitorCmd, enforceCmd, listIfacesCmd, exportCmd, rulesCmd, enforcementCmd, appsCmd, statusCmd, daemonCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -618,45 +677,154 @@ func runApps(cmd *cobra.Command, args []string) error {
 
 func runStatus(cmd *cobra.Command, args []string) error {
 	addr := flagHTTP
-	url := fmt.Sprintf("http://%s/api/stats", addr)
+	statusURL := fmt.Sprintf("http://%s/status", addr)
 
-	resp, err := http.Get(url)
+	resp, err := http.Get(statusURL)
 	if err != nil {
-		return fmt.Errorf("failed to connect: %w (is netmap running?)", err)
+		fmt.Println("Daemon is not running.")
+		return nil
 	}
 	defer resp.Body.Close()
 
-	var stats store.Stats
-	if err := json.NewDecoder(resp.Body).Decode(&stats); err != nil {
-		return fmt.Errorf("failed to parse stats: %w", err)
+	var status struct {
+		Status             string  `json:"status"`
+		UptimeSeconds      float64 `json:"uptime_seconds"`
+		StartedAt          string  `json:"started_at"`
+		Port               int     `json:"port"`
+		BindAddress        string  `json:"bind_address"`
+		EnforcementEnabled bool    `json:"enforcement_enabled"`
+		CaptureInterface   string  `json:"capture_interface"`
+		ActiveEvents       int     `json:"active_events"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		return fmt.Errorf("failed to parse status: %w", err)
 	}
 
-	fmt.Printf("Total Events:  %d\n", stats.TotalEvents)
-	fmt.Printf("TCP:           %d\n", stats.TCPCount)
-	fmt.Printf("UDP:           %d\n", stats.UDPCount)
-	fmt.Printf("Blocked:       %d\n", stats.BlockedCount)
-	fmt.Printf("Events/min:    %.1f\n", stats.EventsPerMin)
-	fmt.Printf("Enforcement:   %v\n", stats.EnforcementOn)
-
-	if len(stats.TopCountries) > 0 {
-		fmt.Println("\nTop Countries:")
-		for _, c := range stats.TopCountries {
-			fmt.Printf("  %-20s %d\n", c.CountryName, c.Count)
-		}
+	fmt.Printf("Status:        %s\n", status.Status)
+	fmt.Printf("Bind Address:  %s\n", status.BindAddress)
+	if status.StartedAt != "" {
+		fmt.Printf("Started At:    %s\n", status.StartedAt)
+		uptime := time.Duration(status.UptimeSeconds) * time.Second
+		fmt.Printf("Uptime:        %s\n", uptime.Truncate(time.Second))
 	}
-
-	if len(stats.TopApps) > 0 {
-		fmt.Println("\nTop Apps:")
-		for _, a := range stats.TopApps {
-			blocked := ""
-			if a.Blocked > 0 {
-				blocked = fmt.Sprintf(" (%d blocked)", a.Blocked)
-			}
-			fmt.Printf("  %-20s %d%s\n", a.AppName, a.Count, blocked)
-		}
-	}
+	fmt.Printf("Interface:     %s\n", status.CaptureInterface)
+	fmt.Printf("Enforcement:   %v\n", status.EnforcementEnabled)
+	fmt.Printf("Active Events: %d\n", status.ActiveEvents)
 
 	return nil
+}
+
+func runDaemon(cmd *cobra.Command, args []string) error {
+	ttl, err := time.ParseDuration(flagTTL)
+	if err != nil {
+		return fmt.Errorf("invalid TTL: %w", err)
+	}
+	dedupWin, err := time.ParseDuration(flagDedupWin)
+	if err != nil {
+		return fmt.Errorf("invalid dedup window: %w", err)
+	}
+
+	cfg := daemon.Config{
+		Port:      flagDaemonPort,
+		Iface:     flagIface,
+		GeoIPPath: flagGeoIP,
+		DBPath:    flagDBPath,
+		TTL:       ttl,
+		DedupWin:  dedupWin,
+		Anonymize: flagAnonymize,
+	}
+
+	return daemon.Run(cfg)
+}
+
+func runDaemonInstall(cmd *cobra.Command, args []string) error {
+	return daemon.Install()
+}
+
+func runDaemonUninstall(cmd *cobra.Command, args []string) error {
+	return daemon.Uninstall()
+}
+
+func runDaemonStart(cmd *cobra.Command, args []string) error {
+	return daemon.Start()
+}
+
+func runDaemonStop(cmd *cobra.Command, args []string) error {
+	return daemon.Stop()
+}
+
+func runDaemonRestart(cmd *cobra.Command, args []string) error {
+	return daemon.Restart()
+}
+
+func runDaemonLogs(cmd *cobra.Command, args []string) error {
+	logPath, err := daemon.LogPath()
+	if err != nil {
+		return err
+	}
+
+	f, err := os.Open(logPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Println("No log file found. Is the daemon running?")
+			return nil
+		}
+		return fmt.Errorf("open log file: %w", err)
+	}
+	defer f.Close()
+
+	// Read all lines
+	var lines []string
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read log file: %w", err)
+	}
+
+	// Print last N lines
+	start := 0
+	if len(lines) > flagLogTail {
+		start = len(lines) - flagLogTail
+	}
+	for _, line := range lines[start:] {
+		fmt.Println(line)
+	}
+
+	if !flagLogFollow {
+		return nil
+	}
+
+	// Follow mode: watch for new lines
+	fmt.Println("--- following ---")
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+
+	offset, _ := f.Seek(0, io.SeekEnd)
+
+	for {
+		select {
+		case <-sigCh:
+			return nil
+		case <-ticker.C:
+			info, err := f.Stat()
+			if err != nil {
+				continue
+			}
+			if info.Size() > offset {
+				f.Seek(offset, io.SeekStart)
+				scanner := bufio.NewScanner(f)
+				for scanner.Scan() {
+					fmt.Println(scanner.Text())
+				}
+				offset, _ = f.Seek(0, io.SeekCurrent)
+			}
+		}
+	}
 }
 
 func printBanner(logger *log.Logger, iface, httpAddr string, ttl, dedupWin time.Duration, enforce bool) {
