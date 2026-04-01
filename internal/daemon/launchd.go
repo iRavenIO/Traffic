@@ -28,6 +28,8 @@ var plistTemplate = template.Must(template.New("plist").Parse(`<?xml version="1.
     <true/>
     <key>KeepAlive</key>
     <true/>
+    <key>WorkingDirectory</key>
+    <string>{{.WorkDir}}</string>
     <key>StandardOutPath</key>
     <string>{{.LogPath}}</string>
     <key>StandardErrorPath</key>
@@ -39,6 +41,7 @@ var plistTemplate = template.Must(template.New("plist").Parse(`<?xml version="1.
 type plistData struct {
 	Label      string
 	BinaryPath string
+	WorkDir    string
 	LogPath    string
 	ErrPath    string
 }
@@ -76,9 +79,14 @@ func Install() error {
 		return fmt.Errorf("create LaunchAgents directory: %w", err)
 	}
 
+	// WorkingDirectory is two levels up from the binary (build/netmap -> project root)
+	// so that relative paths to GeoLite2-City.mmdb and netmap.db resolve correctly.
+	workDir := filepath.Dir(filepath.Dir(binaryPath))
+
 	data := plistData{
 		Label:      launchdLabel,
 		BinaryPath: binaryPath,
+		WorkDir:    workDir,
 		LogPath:    filepath.Join(logDir, "daemon.log"),
 		ErrPath:    filepath.Join(logDir, "daemon.err"),
 	}
