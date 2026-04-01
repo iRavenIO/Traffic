@@ -13,11 +13,18 @@
     <true/>
     <key>KeepAlive</key>
     <true/>
+    <key>UserName</key>
+    <string>root</string>
     <key>WorkingDirectory</key>
     <string>/Users/kousha/Sites/Local/Applications/Network/Traffic</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>/var/root</string>
+    </dict>
     <key>StandardOutPath</key>
-    <string>/Users/kousha/.netmap/logs/daemon.log</string>
+    <string>/var/log/netmap/daemon.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/kousha/.netmap/logs/daemon.err</string>
+    <string>/var/log/netmap/daemon.err</string>
 </dict>
 </plist>
